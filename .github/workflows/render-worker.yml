@@ -1,0 +1,26 @@
+name: render-worker
+# Runs the render worker as a normal Actions job. It polls the hub for render jobs,
+# renders with ffmpeg, uploads the MP4 to the hub, and exits after 10 idle minutes
+# (hard cap 5 hours, under the 6 hour job limit). Needs the repo secret HUB_TOKEN.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/30 * * * *"
+concurrency:
+  group: render-worker
+  cancel-in-progress: false
+jobs:
+  work:
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    steps:
+      - name: Run worker
+        env:
+          HUB: https://render-hub.abdelwahabalgridly3-5ff.workers.dev
+          TOKEN: ${{ secrets.HUB_TOKEN }}
+          IDLE_EXIT: "600"
+        run: |
+          if [ -z "$TOKEN" ]; then echo "HUB_TOKEN secret not set yet, nothing to do"; exit 0; fi
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          curl -fsSL "$HUB/worker.mjs" -o worker.mjs
+          timeout 18000 node worker.mjs || [ $? -eq 124 ]
