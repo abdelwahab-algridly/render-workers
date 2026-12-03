@@ -1,0 +1,44 @@
+name: xtts-sample
+on:
+  workflow_dispatch:
+    inputs:
+      text:
+        description: 'Arabic text to synthesize'
+        required: true
+        default: 'أهلاً بكم يا أصدقائي في درسٍ جديدٍ من دروس اللغة الألمانية مع دعاء. اليوم سنتعلّم معًا كيف نُعرِّف عن أنفسنا باللغة الألمانية. هيا بنا نبدأ!'
+      out_name:
+        description: 'output file base name'
+        required: false
+        default: 'doaa_sample'
+jobs:
+  tts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install system deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Python deps
+        run: |
+          python -m pip install --upgrade pip -q
+          pip install -q "numpy<2" torch torchaudio --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+          pip install -q TTS==0.22.0
+      - name: Decode reference voice
+        run: |
+          echo "${{ secrets.VOICE_REF_A }}${{ secrets.VOICE_REF_B }}" | tr -d ' \n' | base64 -d > ref.ogg
+          ffmpeg -y -v error -i ref.ogg -af "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,loudnorm=I=-16:TP=-1.5:LRA=11" -ar 22050 -ac 1 ref.wav
+          ffprobe -v error -show_entries format=duration -of csv=p=0 ref.wav
+      - name: Synthesize with XTTS v2
+        env:
+          COQUI_TTS_AGREED: "1"
+        run: |
+          tts --text "${{ inputs.text }}" --model_name tts_models/multilingual/multi-dataset/xtts_v2 --speaker_wav ref.wav --language_idx ar --out_path out.wav
+      - name: Package ogg opus 48k mono
+        run: ffmpeg -y -v error -i out.wav -c:a libopus -b:a 64k -ar 48000 -ac 1 "${{ inputs.out_name }}.ogg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.out_name }}
+          path: |
+            ${{ inputs.out_name }}.ogg
+            out.wav
