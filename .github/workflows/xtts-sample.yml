@@ -30,9 +30,9 @@ jobs:
           ffmpeg -y -v error -i ref.ogg -af "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,loudnorm=I=-16:TP=-1.5:LRA=11" -ar 22050 -ac 1 ref.wav
           ffprobe -v error -show_entries format=duration -of csv=p=0 ref.wav
       - name: Synthesize with XTTS v2
-        env:
-          COQUI_TTS_AGREED: "1"
         run: |
+          mkdir -p "$HOME/.local/share/tts/tts_models--multilingual--multi-dataset--xtts_v2"
+          echo 'I have read, understood and agreed to the Terms and Conditions.' > "$HOME/.local/share/tts/tts_models--multilingual--multi-dataset--xtts_v2/tos_agreed.txt"
           tts --text "${{ inputs.text }}" --model_name tts_models/multilingual/multi-dataset/xtts_v2 --speaker_wav ref.wav --language_idx ar --out_path out.wav
       - name: Package ogg opus 48k mono
         run: ffmpeg -y -v error -i out.wav -c:a libopus -b:a 64k -ar 48000 -ac 1 "${{ inputs.out_name }}.ogg"
